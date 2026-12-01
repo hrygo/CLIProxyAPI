@@ -5,8 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
-
-	"github.com/gin-gonic/gin"
 )
 
 // HTTPAttemptObserver is an opt-in transport hook for isolated acceptance runs.
@@ -63,29 +61,16 @@ func WithHTTPAttemptObserver(ctx context.Context, observer HTTPAttemptObserver) 
 	return context.WithValue(ctx, httpAttemptObserverKey{}, observer)
 }
 
-func httpAttemptObserverValue(ctx context.Context) any {
-	if ctx == nil {
-		return nil
-	}
-	value := ctx.Value(httpAttemptObserverKey{})
-	if value == nil {
-		if c, ok := ctx.Value("gin").(*gin.Context); ok && c != nil && c.Request != nil {
-			value = c.Request.Context().Value(httpAttemptObserverKey{})
-		}
-	}
-	return value
-}
-
 // CopyHTTPAttemptObserver copies only the opt-in hook to an independent context.
 // It preserves the destination lifetime and an explicitly disabled observer.
 func CopyHTTPAttemptObserver(dst, src context.Context) context.Context {
 	if dst == nil {
 		dst = context.Background()
 	}
-	if httpAttemptObserverValue(dst) != nil {
+	if src == nil || dst.Value(httpAttemptObserverKey{}) != nil {
 		return dst
 	}
-	if observer, ok := httpAttemptObserverValue(src).(HTTPAttemptObserver); ok {
+	if observer, ok := src.Value(httpAttemptObserverKey{}).(HTTPAttemptObserver); ok {
 		return WithHTTPAttemptObserver(dst, observer)
 	}
 	return dst
@@ -99,9 +84,7 @@ func (f observedRoundTripFunc) RoundTrip(req *http.Request) (*http.Response, err
 
 func observeHTTPAttempt(req *http.Request, next observedRoundTripFunc, identity func() HTTPAttemptIdentity) (*http.Response, error) {
 	ctx := req.Context()
-	// HTTP handlers may supply a fresh parent with Gin attached separately.
-	value := httpAttemptObserverValue(ctx)
-	observer, _ := value.(HTTPAttemptObserver)
+	observer, _ := ctx.Value(httpAttemptObserverKey{}).(HTTPAttemptObserver)
 	active, _ := ctx.Value(httpAttemptObserverActiveKey{}).(bool)
 	if observer == nil || active {
 		return next(req)

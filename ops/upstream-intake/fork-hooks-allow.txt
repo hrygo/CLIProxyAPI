@@ -7,3 +7,7 @@
 # Format: <symbol> <path> [# reason]
 
 CodexMultiAgentV2Enabled internal/client/codex/optimize-multi-agent-v2/optimize_multi_agent_v2.go  # legacy config folds into sdk config before the optimizer runs; see sdk/api/handlers/openai/codex_client_models.go
+
+CopyHTTPAttemptObserver internal/runtime/executor/antigravity_executor_auth.go  # detachedAntigravityCredentialContext retains request values during refresh
+CopyHTTPAttemptObserver internal/runtime/executor/antigravity_executor_credits.go  # upstream queues both paths with the original context values
+CopyHTTPAuxiliaryWorkScope internal/runtime/executor/antigravity_executor_credits.go  # the same context enters BeginHTTPAuxiliaryWork before the queued task starts

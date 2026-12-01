@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"sync"
-
-	"github.com/gin-gonic/gin"
 )
 
 type httpAuxiliaryWorkKey struct{}
@@ -50,14 +48,8 @@ func httpAuxiliaryWorkValueFromContext(ctx context.Context) (httpAuxiliaryWorkVa
 	if ctx == nil {
 		return httpAuxiliaryWorkValue{}, false
 	}
-	if value, ok := ctx.Value(httpAuxiliaryWorkKey{}).(httpAuxiliaryWorkValue); ok {
-		return value, true
-	}
-	if c, ok := ctx.Value("gin").(*gin.Context); ok && c != nil && c.Request != nil {
-		value, ok := c.Request.Context().Value(httpAuxiliaryWorkKey{}).(httpAuxiliaryWorkValue)
-		return value, ok
-	}
-	return httpAuxiliaryWorkValue{}, false
+	value, ok := ctx.Value(httpAuxiliaryWorkKey{}).(httpAuxiliaryWorkValue)
+	return value, ok
 }
 
 // CopyHTTPAuxiliaryWorkScope preserves destination lifetime and explicit disable.
