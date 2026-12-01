@@ -3,11 +3,8 @@ package helps
 import (
 	"context"
 	"errors"
-	"net/http/httptest"
 	"sync"
 	"testing"
-
-	"github.com/gin-gonic/gin"
 )
 
 func TestHTTPAuxiliaryWorkScopeCancelsAndJoinsBeforeSeal(t *testing.T) {
@@ -63,9 +60,7 @@ func TestHTTPAuxiliaryWorkScopeCanceledJoinRetainsActiveWork(t *testing.T) {
 func TestHTTPAuxiliaryWorkScopeCopyPreservesIndependentLifetimeAndExplicitDisable(t *testing.T) {
 	scope := NewHTTPAuxiliaryWorkScope()
 	source, cancel := context.WithCancel(WithHTTPAuxiliaryWorkScope(context.Background(), scope))
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest("POST", "/", nil).WithContext(source)
-	copy := CopyHTTPAuxiliaryWorkScope(context.Background(), context.WithValue(context.Background(), "gin", c))
+	copy := CopyHTTPAuxiliaryWorkScope(context.Background(), source)
 	work, release, err := BeginHTTPAuxiliaryWork(copy)
 	if err != nil {
 		t.Fatal(err)

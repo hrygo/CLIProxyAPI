@@ -35,6 +35,3 @@ ResponsesToolsReplayCheckerFromContext
 
 # Tool-name identity mapping used by the fork's translators.
 MapSanitizedFunctionName
-
-# Antigravity credits recovery must not erase a fresh hint.
-ClearAntigravityCreditsHintIfStale

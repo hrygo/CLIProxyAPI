@@ -11,15 +11,19 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 
 known_file="ops/upstream-intake/known-upstream-test-failures.txt"
 
-output="$(go test ./... -count=1 2>&1)"
+if [ "$#" -eq 0 ]; then
+  set -- ./...
+fi
+output="$(go test -count=1 "$@" 2>&1)"
 status=$?
 if [ "$status" -eq 0 ]; then
   exit 0
 fi
 
-if printf '%s\n' "$output" | grep -qE '^(panic:|# )|build failed'; then
-  printf '%s\n' "$output" | grep -E '^(panic:|# )|build failed'
-  printf 'build or panic failure; only named upstream test failures are tolerated\n'
+fatal_diagnostics="$(grep -E '^[[:space:]]*(panic:|fatal error:|WARNING: DATA RACE)|^# |build failed|race detected during execution of test' <<< "$output")"
+if [ -n "$fatal_diagnostics" ]; then
+  printf '%s\n' "$fatal_diagnostics"
+  printf 'build, panic or race failure blocks the test gate\n'
   exit 1
 fi
 
