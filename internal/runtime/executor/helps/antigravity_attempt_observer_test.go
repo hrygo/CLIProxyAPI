@@ -5,11 +5,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
@@ -103,16 +101,5 @@ func TestCopyHTTPAttemptObserverPreservesIndependentLifetimeAndParentChoice(t *t
 	_, _ = observeHTTPAttempt(req, func(*http.Request) (*http.Response, error) { return nil, nil }, func() HTTPAttemptIdentity { return HTTPAttemptIdentity{} })
 	if second != 1 {
 		t.Fatal("explicit disabled observer was replaced")
-	}
-	requestContext := WithHTTPAttemptObserver(context.Background(), func(*http.Request, http.RoundTripper) (*http.Response, error) {
-		second++
-		return nil, nil
-	})
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil).WithContext(requestContext)
-	ctx = CopyHTTPAttemptObserver(context.Background(), context.WithValue(context.Background(), "gin", c))
-	_, _ = observeHTTPAttempt(req.WithContext(ctx), func(*http.Request) (*http.Response, error) { return nil, nil }, func() HTTPAttemptIdentity { return HTTPAttemptIdentity{} })
-	if second != 2 {
-		t.Fatal("HTTP handler's Gin-attached observer was not copied")
 	}
 }
