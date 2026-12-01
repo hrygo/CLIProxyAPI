@@ -29,7 +29,7 @@ func TestAntigravityCreditsObserverRejectsActualQueryBeforeTransport(t *testing.
 		}
 		return nil, errors.New("synthetic admission denial")
 	})
-	exec := NewAntigravityExecutor(&config.Config{})
+	exec := NewAntigravityExecutor(&config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true}})
 	exec.updateAntigravityCreditsBalance(ctx, &cliproxyauth.Auth{ID: t.Name()}, "synthetic-access-token")
 	if observed != 1 || dispatched != 0 {
 		t.Fatalf("query escaped admission: observed=%d dispatched=%d", observed, dispatched)
@@ -53,7 +53,7 @@ func TestAntigravityTimedCreditsQueueCopiesObserverAndJoinsTask(t *testing.T) {
 	source, cancel := context.WithCancel(ctx)
 	defer cancel()
 	auth := &cliproxyauth.Auth{ID: t.Name()}
-	exec := NewAntigravityExecutor(&config.Config{})
+	exec := NewAntigravityExecutor(&config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true}})
 	exec.queueAntigravityCreditsRefresh(source, auth, "synthetic-access-token", time.Minute)
 	identity := <-reached
 	value, ok := antigravityCreditsHintRefreshByID.Load(auth.ID)
@@ -91,7 +91,7 @@ func TestAntigravityTimedCreditsQueueOwnerCancelsAndJoinsIndependentTask(t *test
 	ctx = helps.WithHTTPAuxiliaryWorkScope(ctx, scope)
 	auth := &cliproxyauth.Auth{ID: t.Name()}
 	defer antigravityCreditsHintRefreshByID.Delete(auth.ID)
-	exec := NewAntigravityExecutor(&config.Config{})
+	exec := NewAntigravityExecutor(&config.Config{QuotaExceeded: config.QuotaExceeded{AntigravityCredits: true}})
 	exec.queueAntigravityCreditsRefresh(ctx, auth, "synthetic-access-token", time.Minute)
 	work := <-reached
 	if state := scope.Snapshot(); state.Active != 1 || state.Started != 1 {

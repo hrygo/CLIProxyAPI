@@ -89,8 +89,8 @@ func TestAntigravityStream_ClientDisconnectAfterTerminalChunkDoesNotReportFailur
 		}
 		if ojson.GetBytes(chunk.Payload, "type").String() == "response.completed" {
 			terminalReceived = true
-			// Client acknowledged the completed response before terminating the connection.
-			finishDelivery(nil)
+			// Client received completed response and terminates connection
+			finishDelivery(context.Canceled)
 			cancel()
 			break
 		}
