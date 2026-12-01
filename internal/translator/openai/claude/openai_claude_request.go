@@ -31,9 +31,6 @@ func ConvertClaudeRequestToOpenAIWithCompat(modelName string, inputRawJSON []byt
 }
 
 func convertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream, preserveThinkingBlocks, inlineToolMedia bool) ([]byte, error) {
-	// GLM rejects the non-standard name on tool results, while other
-	// compatibility routes, including Gemini-backed endpoints, retain it.
-	strictToolResults := strings.HasPrefix(strings.ToLower(strings.TrimSpace(modelName)), "glm-")
 	// The internal commentary marker must be restored as assistant text before
 	// any thinking handling, so it is never dropped or mapped to reasoning.
 	rawJSON, _ := sigcompat.RestoreCodexCommentaryMarkers(inputRawJSON)
@@ -268,7 +265,7 @@ func convertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream,
 						toolUseID := part.Get("tool_use_id").String()
 						toolResultDoc := ojson.NewDocString(`{"role":"tool","tool_call_id":"","content":""}`)
 						_ = toolResultDoc.Set("tool_call_id", toolUseID)
-						if toolName := toolNameByID[toolUseID]; toolName != "" && !strictToolResults {
+						if toolName := toolNameByID[toolUseID]; toolName != "" {
 							_ = toolResultDoc.Set("name", toolName)
 						}
 						toolResultContent, toolResultImages := convertClaudeToolResultContent(part.Get("content"), inlineToolMedia)

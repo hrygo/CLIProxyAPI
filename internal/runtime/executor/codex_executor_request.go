@@ -90,22 +90,18 @@ func shouldPreserveFullCodexOpenAIInclude(ctx context.Context, auth *cliproxyaut
 // are missing, non-numeric, non-integral, or <= 0 are left untouched for the upstream
 // to reject. This runs before user payload rules so overrides and filters stay final.
 func normalizeCodexOutputBudgetDoc(doc *ojson.Doc) {
-	normalizeResponsesOutputBudgetDoc(doc, codexMinOutputTokens)
-}
-
-func normalizeResponsesOutputBudgetDoc(doc *ojson.Doc, minimum int) bool {
 	if doc == nil {
-		return false
+		return
 	}
 	translated := doc.Get("max_output_tokens")
 	if translated.Type != ojson.Number {
-		return false
+		return
 	}
 	tokens, errFloat := strconv.ParseFloat(translated.Raw, 64)
-	if errFloat != nil || tokens < 1 || tokens >= float64(minimum) || tokens != math.Trunc(tokens) {
-		return false
+	if errFloat != nil || tokens < 1 || tokens >= codexMinOutputTokens || tokens != math.Trunc(tokens) {
+		return
 	}
-	return doc.Set("max_output_tokens", minimum) == nil
+	_ = doc.Set("max_output_tokens", codexMinOutputTokens)
 }
 
 // PrepareRequest injects Codex credentials into the outgoing HTTP request.
