@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "accepted": {
+    "kind": "replay",
+    "upstream": "v8.0.77",
+    "upstream_sha": "a5e8f69e56309e1ef6d6872e667da81fdfbce2ce",
+    "previous_baseline": "v8.0.57",
+    "main_before": "69b5e99067d6670b6d992ef22fc5f8bf62f8107b",
+    "candidate_commit": "330f8e5dcb43948a7e1c412bf774136badde4c3e",
+    "integration_commit": "998a09d54b820f495978801192b72c3fdeae8a4b",
+    "candidate_tree": "94649d8db7cdfcf2f78eb55c53b90759f5164256",
+    "intake_commit": "3b885dc7490199db63072eb47bc5c522c6e870ca",
+    "ledger_commit": "00ea4f72beef1719dde03c58961e4ed483b4234b",
+    "assessment_heading": "v8.0.77 — complete-tree replay, effective on main, 2026-11-18"
+  }
+}

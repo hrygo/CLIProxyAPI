@@ -1,0 +1,17 @@
+# Upstream test failures retained unchanged during a replay.
+#
+# One top-level test name per entry. The full-suite stage fails on any name not
+# listed here, and on any build or panic failure regardless of this list. Add an
+# entry only after reproducing the failure on a pristine upstream checkout of the
+# release being replayed, and record that evidence in the intake review. Remove
+# entries once upstream fixes them.
+#
+# Reproduced on pristine v8.1.10 at 5a7bc0623 with and without -race. Four
+# Antigravity fixtures count an optional quota probe before it is observed.
+# The AI Studio stream_end fixture intermittently times out under -race.
+# See reviews/v8.1.10-replay.md.
+TestAntigravity403FallbackHonorsAICodeEnabledCreditsFilterE2E
+TestAntigravity403FallbackHonorsFilterAICodeEnabledCreditsIndexZeroE2E
+TestAntigravity403FallbackHonorsOverrideAICodeEnabledCreditsEmptyE2E
+TestAntigravity403FallbackPreservesConditionalExistPaidCreditsSuppressionE2E
+TestAIStudioExecutorClaudeMalformedFunctionCallCancelAfterErrorRecordsConductorFailure

@@ -1,0 +1,12 @@
+# Upstream defects retained unchanged during a replay.
+#
+# One exact diagnostic line per entry, copied verbatim from the failing stage.
+# A gate stage tolerates a diagnostic only when it matches an entry here; any
+# other failure still blocks acceptance. Keep this list empty unless leaving
+# the defect in place was an explicit intake decision, and record that decision
+# in absorbed.md or the intake review for the release that first hit it.
+#
+# Reproduced on pristine v8.1.10 at 5a7bc0623. Both are copylocks diagnostics
+# in test fixtures. See reviews/v8.1.10-replay.md.
+internal/pluginhost/host_test.go:1684:8: assignment copies lock value to _: sync.Once contains sync.noCopy
+internal/runtime/executor/antigravity_failover_e2e_test.go:156:7: assignment copies lock value to _: sync/atomic.Bool contains sync/atomic.noCopy
