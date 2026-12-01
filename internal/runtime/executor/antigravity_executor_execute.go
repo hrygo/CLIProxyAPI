@@ -389,6 +389,9 @@ unaryLegLoop:
 					return resp, err
 				}
 			}
+			if errGuard := helps.ValidateOutboundToolContractRequest(ctx, attemptReq, helps.WireContractByteLimit(ctx)); errGuard != nil {
+				return resp, errGuard
+			}
 			var errDo error
 			httpResp, errDo = tracedClient.Do(attemptReq)
 			if errDo != nil {
@@ -1075,6 +1078,9 @@ claudeLegLoop:
 					err = errClone
 					return resp, err
 				}
+			}
+			if errGuard := helps.ValidateOutboundToolContractRequest(ctx, attemptReq, helps.WireContractByteLimit(ctx)); errGuard != nil {
+				return resp, errGuard
 			}
 			var errDo error
 			httpResp, errDo = tracedClient.Do(attemptReq)

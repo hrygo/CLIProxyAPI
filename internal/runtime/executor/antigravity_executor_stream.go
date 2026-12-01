@@ -146,6 +146,9 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *cliproxya
 				return nil, err
 			}
 		}
+		if errGuard := helps.ValidateOutboundToolContractRequest(ctx, attemptReq, helps.WireContractByteLimit(ctx)); errGuard != nil {
+			return nil, errGuard
+		}
 		var errDo error
 		httpResp, errDo = tracedClient.Do(attemptReq)
 		if errDo != nil {
@@ -468,6 +471,13 @@ func (e *AntigravityExecutor) ExecuteStream(ctx context.Context, auth *cliproxya
 				nextReq, errClone := helps.CloneAntigravityAttemptRequest(reqCtx, httpReq, legPayload)
 				if errClone != nil {
 					streamErr = errClone
+					stopDeliverySupport()
+					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
+					emitChunk(cliproxyexecutor.StreamChunk{Err: streamErr})
+					return false
+				}
+				if errGuard := helps.ValidateOutboundToolContractRequest(ctx, nextReq, helps.WireContractByteLimit(ctx)); errGuard != nil {
+					streamErr = errGuard
 					stopDeliverySupport()
 					helps.RecordAPIResponseError(ctx, e.cfg, streamErr)
 					emitChunk(cliproxyexecutor.StreamChunk{Err: streamErr})

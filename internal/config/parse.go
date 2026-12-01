@@ -157,6 +157,11 @@ func validateStartupConfig(data []byte, optional bool) (*startupConfig, error) {
 		return nil, errResolvePluginsDir
 	}
 
+	cfg.NormalizeResponsesToolsConfig()
+	if errResponsesTools := cfg.ValidateResponsesToolsConfig(); errResponsesTools != nil {
+		return nil, errResponsesTools
+	}
+
 	return &startupConfig{cfg: &cfg, docs: docs}, nil
 }
 

@@ -2501,6 +2501,12 @@ func (s *Service) probeAntigravityModelCapabilityHints(ctx context.Context, auth
 	if auth != nil && auth.Metadata != nil {
 		project, _ = auth.Metadata["project_id"].(string)
 	}
+	workCtx, releaseWork, errWork := helps.BeginHTTPAuxiliaryWork(ctx)
+	if errWork != nil {
+		return antigravityModelCapabilityProbeResult{status: antigravityProbeStatusTransientError}
+	}
+	defer releaseWork()
+	ctx = workCtx
 	aicodeTargetBaseURL, _ := resolveAntigravityAICodeProbeBaseURL(auth)
 	v1internalURLs := filterNonAICodeProbeBaseURLs(baseURLs, aicodeTargetBaseURL)
 	var (
@@ -2513,6 +2519,9 @@ func (s *Service) probeAntigravityModelCapabilityHints(ctx context.Context, auth
 		}
 		v1internalHints, v1internalStatus = sdkauth.FetchAntigravityAvailableModels(ctx, sdkauth.AntigravityModelProbeRequest{
 			BaseURLs: v1internalURLs, ProxyURL: proxyURL, AccessToken: accessToken, ProjectID: project, UserAgent: userAgent,
+			WrapClient: func(client *http.Client) *http.Client {
+				return helps.WithAntigravityHTTPClientTrace(client, auth, "model_discovery")
+			},
 		})
 	}
 	explicit := aicodeMode == internalconfig.AntigravityAICodeEndpointModeV1Alpha

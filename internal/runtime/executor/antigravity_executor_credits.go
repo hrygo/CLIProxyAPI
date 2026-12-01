@@ -1944,6 +1944,17 @@ func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context
 	}
 
 	lifecycle := ctx
+	if timeout > 0 {
+		lifecycle = detachedAntigravityCredentialContext(ctx)
+	}
+	lifecycle, releaseWork, errWork := helps.BeginHTTPAuxiliaryWork(lifecycle)
+	if errWork != nil {
+		state.mu.Unlock()
+		if oldTask != nil {
+			oldTask.cancel()
+		}
+		return
+	}
 	var (
 		taskCtx       context.Context
 		cancelTask    context.CancelFunc
@@ -1956,7 +1967,6 @@ func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context
 		// execution-scoped request proxy overrides.
 		// taskCtx carries no timeout deadline so post-connection v1alpha quota
 		// probes are cancelled only on task superseding or shutdown.
-		lifecycle = detachedAntigravityCredentialContext(ctx)
 		taskCtx, cancelTask = context.WithCancel(lifecycle)
 		refreshCtx, cancelRefresh = context.WithTimeout(taskCtx, timeout)
 	} else {
@@ -1988,6 +1998,7 @@ func (e *AntigravityExecutor) queueAntigravityCreditsRefresh(ctx context.Context
 	authCopy := auth.Clone()
 
 	go func() {
+		defer releaseWork()
 		defer close(task.done)
 		defer task.cancel()
 		var shadowLaunch func()
