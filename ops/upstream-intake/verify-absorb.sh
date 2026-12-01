@@ -75,7 +75,7 @@ stage "gofmt" check_gofmt
 stage "go vet" ops/upstream-intake/check-vet.sh
 stage "responses-tools invariants" check_invariants
 stage "full test suite" ops/upstream-intake/check-tests.sh
-stage "race-sensitive packages" go test -race -count=1 "${RACE_PACKAGES[@]}"
+stage "race-sensitive packages" ops/upstream-intake/check-tests.sh -race "${RACE_PACKAGES[@]}"
 stage "server build" check_build
 
 printf '\n========================================\n'
