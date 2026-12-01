@@ -847,9 +847,9 @@ func TestMetaExecutor_ExecuteShapesResponsesRequest(t *testing.T) {
 
 	resp, err := exec.Execute(context.Background(), auth, cliproxyexecutor.Request{
 		Model:   "muse-spark-1.3",
-		Payload: []byte(`{"model":"muse-spark-1.3","messages":[{"role":"user","content":"hello"}]}`),
+		Payload: []byte(`{"model":"muse-spark-1.3","max_tokens":1,"messages":[{"role":"user","content":"hello"}]}`),
 	}, cliproxyexecutor.Options{
-		SourceFormat: sdktranslator.FromString("openai"),
+		SourceFormat: sdktranslator.FormatClaude,
 	})
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
@@ -874,6 +874,9 @@ func TestMetaExecutor_ExecuteShapesResponsesRequest(t *testing.T) {
 	}
 	if ojson.GetBytes(gotBody, "model").String() != "muse-spark-1.3" {
 		t.Fatalf("model = %q, want muse-spark-1.3", ojson.GetBytes(gotBody, "model").String())
+	}
+	if got := ojson.GetBytes(gotBody, "max_output_tokens").Int(); got != 16 {
+		t.Fatalf("max_output_tokens = %d, want 16 for the 1-token Messages probe", got)
 	}
 	if len(resp.Payload) == 0 {
 		t.Fatal("expected non-empty translated payload")

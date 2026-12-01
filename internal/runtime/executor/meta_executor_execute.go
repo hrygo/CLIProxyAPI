@@ -25,6 +25,9 @@ import (
 	"github.com/tiktoken-go/tokenizer"
 )
 
+// OpenCode Zen requires this minimum even for Claude Desktop health checks.
+const metaMinOutputTokens = 16
+
 type metaPreparedRequest struct {
 	applyPatch      *helps.ApplyPatchResponsesState
 	baseModel       string
@@ -59,7 +62,7 @@ func (e *MetaExecutor) prepareResponsesRequest(ctx context.Context, auth *clipro
 		helps.StripResponsesIncludeValuesDoc(origDoc, "output.encrypted_content", "web_search_call.results") {
 		origChanged = true
 	}
-	if origChanged {
+	if normalizeResponsesOutputBudgetDoc(origDoc, metaMinOutputTokens) || origChanged {
 		originalTranslated = origDoc.Bytes()
 	}
 	body, err := helps.TranslateRequestReturningError(ctx, opts.Headers, e.cfg, from, to, targetModel, bytes.Clone(req.Payload), stream, isCompat)
@@ -68,6 +71,7 @@ func (e *MetaExecutor) prepareResponsesRequest(ctx context.Context, auth *clipro
 	}
 
 	doc := ojson.NewDoc(body)
+	normalizeResponsesOutputBudgetDoc(doc, metaMinOutputTokens)
 	if errThinking := helps.ApplyRequestThinkingDoc(doc, req, opts, from.String(), to.String(), e.Identifier()); errThinking != nil {
 		return nil, errThinking
 	}
