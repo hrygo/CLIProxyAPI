@@ -13,14 +13,17 @@ commits were ported onto our `main` **and** `verify-absorb.sh` exited 0.
 
 ## Comparison baseline
 
-**Accepted comparison baseline: `v8.0.77`**
+**Accepted comparison baseline: `v8.1.10`**
+(`5a7bc06238d87b834ea1ff7b9e54e725daafd409`).
+
+Previous comparison baseline: `v8.0.77`
 (`a5e8f69e56309e1ef6d6872e667da81fdfbce2ce`). The complete release tree was
 replayed with the fork capabilities and merged through PR #55
 (`3b885dc7490199db63072eb47bc5c522c6e870ca`), with integration commit I
 `998a09d54b820f495978801192b72c3fdeae8a4b` and candidate tree
 `94649d8db7cdfcf2f78eb55c53b90759f5164256`.
 
-Previous comparison baseline: `v8.0.57`
+Earlier comparison baseline: `v8.0.57`
 (`c2f402b45643f0740d70b9010fd7d8d0aab7ef65`). The complete release tree was
 replayed with the fork capabilities and merged through PR #45
 (`a5df3da266219e75d54f4eded175c00d14758e9c`), with integration commit I
@@ -93,6 +96,43 @@ resolved commit. Earlier intakes recorded age exceptions in this ledger; that
 history is unchanged.
 
 ## Assessments
+
+### v8.1.10 — complete-tree replay, effective on main, 2026-12-01
+
+- Previous intake baseline: `v8.0.77`
+- Upstream commit (U): `5a7bc06238d87b834ea1ff7b9e54e725daafd409`
+- Main before replay (M): `4bfeb76424b8e6912a1fa454bf4c64322aec4dea`
+- Candidate commit (C): `d6b399b0d2b118059f1319fec6a936db4df31d59`
+- Integration commit (I): `9ed0d2addff4fab010703fc1501e89787f065029`
+- Intake commit (J): `dae6826e1f16a23a9e935a9e363bf10e2816c2df`
+- Candidate tree: `f561017f0d8c124a31230f9fe13cbeed4f0294ce`
+
+The complete v8.1.10 tree includes 403 upstream commits. [PR #58](https://github.com/hrygo/CLIProxyAPI/pull/58)
+merged I with a merge commit. J's parents are M and I, I's parents are M and C,
+and J, I, and C share the candidate tree. U and C are ancestors of J.
+The required [GitHub build](https://github.com/hrygo/CLIProxyAPI/actions/runs/46603167287)
+passed on GitHub's merge commit `e56421fbb192163892be0a88d0f265fd57ffd43c`, with M and I as parents and
+the same tree. Main required the branch to be current at merge.
+
+The [release replay review](reviews/v8.1.10-replay.md) accounts for each
+fork capability and documents the upstream payload rules that replace the
+GLM translator exception and local Meta floor. The fork's differing paths
+fell from 363 to 353. Production Go changes fell from 13,192 to 13,107 lines
+(additions and deletions relative to the corresponding upstream trees).
+
+M passed its original regression gate. C passed the Go 1.26.10 gate with
+both existing and initially empty module caches, and I passed its own gate.
+The fork hooks passed against M. The Solaris amd64 server cross-build passed.
+The unchanged Codex 429 test passed 2,500 repetitions on isolated Linux arm64
+after the terminal ownership repair. The focused SDK disconnect order test
+also passed under the race detector.
+
+Paired loopback gateways exercised model-list authentication, Chat
+Completions, Messages and streamed and buffered Responses tool calls.
+The scoped GLM and Muse rules were verified on pristine upstream and C.
+The gate records the named upstream test exceptions and exact vet diagnostics.
+These results use scripted upstreams and leave live-provider and deployment
+acceptance to their own checks.
 
 ### v8.0.77 — complete-tree replay, effective on main, 2026-11-18
 
