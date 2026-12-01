@@ -673,6 +673,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 	}
 
 	emittedPayload := len(bufferedChunks) > 0 || len(initialChunks) > 0
+	downstreamWebsocket := cliproxyexecutor.DownstreamWebsocket(ctx)
 
 	go func() {
 		terminateReason := "completed"
@@ -758,11 +759,9 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			if wsErr, ok := parseCodexWebsocketErrorWithCooling(payload, e.modelLevelCooling()); ok {
 				terminateReason = "upstream_error"
 				terminateErr = wsErr
-				// The disconnect notification makes the downstream handler close the client and
-				// cancel the request context, so it must follow delivery of the error to the
-				// conductor; otherwise the cancellation can drop the error and its cooldown.
-				// When no payload chunk has been emitted yet, the conductor may still fail over
-				// to another credential on the same downstream websocket, so do not notify disconnect.
+				// A downstream WebSocket writes terminal errors delivered by the active stream.
+				// Its disconnect watcher can close the connection before that frame is written.
+				// Retain the notification for other stream consumers and failed deliveries.
 				if sess != nil {
 					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "upstream_error", wsErr)
 					sess.clearActive(conn, readCh)
@@ -772,16 +771,14 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					terminateErr = errClearReplay
 					helps.RecordAPIWebsocketError(ctx, e.cfg, "replay_clear_error", errClearReplay)
 					reporter.PublishFailure(ctx, errClearReplay)
-					_ = send(cliproxyexecutor.StreamChunk{Err: errClearReplay})
-					if emittedPayload {
+					if sent := send(cliproxyexecutor.StreamChunk{Err: errClearReplay}); emittedPayload && (!downstreamWebsocket || !sent) {
 						sess.notifyUpstreamDisconnect(wsErr)
 					}
 					return
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", wsErr)
 				reporter.PublishFailure(ctx, wsErr)
-				_ = send(cliproxyexecutor.StreamChunk{Err: wsErr})
-				if emittedPayload {
+				if sent := send(cliproxyexecutor.StreamChunk{Err: wsErr}); emittedPayload && (!downstreamWebsocket || !sent) {
 					sess.notifyUpstreamDisconnect(wsErr)
 				}
 				return
@@ -789,8 +786,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			if streamErr, terminalBody, ok := codexTerminalFailureErrWithCooling(payload, e.modelLevelCooling()); ok {
 				terminateReason = "upstream_error"
 				terminateErr = streamErr
-				// Publish the downstream disconnect only after an in-stream error was delivered,
-				// see the upstream error branch above.
+				// The active stream owns terminal failure delivery as for upstream error frames.
 				if sess != nil {
 					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "terminal_failure", streamErr)
 					sess.clearActive(conn, readCh)
@@ -800,16 +796,14 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					terminateErr = errClearReplay
 					helps.RecordAPIWebsocketError(ctx, e.cfg, "replay_clear_error", errClearReplay)
 					reporter.PublishFailure(ctx, errClearReplay)
-					_ = send(cliproxyexecutor.StreamChunk{Err: errClearReplay})
-					if emittedPayload {
+					if sent := send(cliproxyexecutor.StreamChunk{Err: errClearReplay}); emittedPayload && (!downstreamWebsocket || !sent) {
 						sess.notifyUpstreamDisconnect(streamErr)
 					}
 					return
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", streamErr)
 				reporter.PublishFailure(ctx, streamErr)
-				_ = send(cliproxyexecutor.StreamChunk{Err: streamErr})
-				if emittedPayload {
+				if sent := send(cliproxyexecutor.StreamChunk{Err: streamErr}); emittedPayload && (!downstreamWebsocket || !sent) {
 					sess.notifyUpstreamDisconnect(streamErr)
 				}
 				return
