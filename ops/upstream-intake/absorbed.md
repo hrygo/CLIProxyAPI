@@ -10,13 +10,21 @@ commits were ported onto our `main` **and** `verify-absorb.sh` exited 0.
 | v8.0.16 | 2026-10-09 | 24 ports (mapping below) | 16 non-merge + 7 merge wrappers (decisions below) | PASS; merged to main in #22 | 2026-10-09 |
 | v8.0.23 | 2026-10-14 | 26 upstream ports, including 1 equivalent-fix regression port (mapping below) | 15 non-merge + 6 merge wrappers (decisions below) | PASS; effective on merge | 2026-10-14 |
 | v8.0.35 | 2026-10-23 | 25 initial repairs + 3 helper follow-ups (mappings below) | 123 non-merge + 18 merge wrappers; 63 later reviewed commits deferred by age | Initial intake PASS, merged #32; follow-up PASS, effective on verified PR merge | 2026-10-23 |
+| v8.1.38 | 2026-12-26 | complete upstream release tree replayed (412 commits) | none | PASS; merged to main in #61 | 2026-12-26 |
 
 ## Comparison baseline
 
-**Accepted comparison baseline: `v8.1.10`**
-(`5a7bc06238d87b834ea1ff7b9e54e725daafd409`).
+**Accepted comparison baseline: `v8.1.38`**
+(`41c5a700726273757b3b754fea054f6ebc31e68d`).
 
-Previous comparison baseline: `v8.0.77`
+Previous comparison baseline: `v8.1.10`
+(`5a7bc06238d87b834ea1ff7b9e54e725daafd409`). The complete release tree was
+replayed with the fork capabilities and merged through PR #58
+(`dae6826e1f16a23a9e935a9e363bf10e2816c2df`), with integration commit I
+`9ed0d2addff4fab010703fc1501e89787f065029` and candidate tree
+`f561017f0d8c124a31230f9fe13cbeed4f0294ce`.
+
+Earlier comparison baseline: `v8.0.77`
 (`a5e8f69e56309e1ef6d6872e667da81fdfbce2ce`). The complete release tree was
 replayed with the fork capabilities and merged through PR #55
 (`3b885dc7490199db63072eb47bc5c522c6e870ca`), with integration commit I
@@ -96,6 +104,43 @@ resolved commit. Earlier intakes recorded age exceptions in this ledger; that
 history is unchanged.
 
 ## Assessments
+
+### v8.1.38 — replay
+
+- Previous intake baseline: `v8.1.10`
+- Upstream commit (U): `41c5a700726273757b3b754fea054f6ebc31e68d`
+- Main before replay (M): `42d8d2b8f45241ee7227420485036e95a9acc65c`
+- Candidate commit (C): `be4e01e9cc1d18f2802f82cc880de3afbb79c8d7`
+- Integration commit (I): `d2315c03b695a8d9927f6c3dfcb81a4585aa7809`
+- Intake commit (J): `823c778b19e4f62863f1b348cf7be5fb63db4b85`
+- Candidate tree: `4b1f57606cde552c6d85bd04632afc9e0694b217`
+
+The complete `v8.1.38` release tree (412 upstream commits, 1,509 files) was
+replayed with the fork capabilities and merged through
+[PR #61](https://github.com/hrygo/CLIProxyAPI/pull/61) using a merge commit.
+J's parents are M and I, I's parents are M and C, and J, I, and C share the
+candidate tree. U and C are ancestors of J. The required `build` check passed
+on GitHub at [run 51931456002](https://github.com/hrygo/CLIProxyAPI/actions/runs/51931456002)
+with `head_sha` equal to I.
+
+The [replay review](reviews/v8.1.38-replay.md) records the F01–F15 replacement
+audit. F07 retired the fork's `ReadMetadataBool` in favor of upstream's
+`ReadMetadataBoolPtr`. F10 adopted upstream's post-output quota 1012 replay
+close (`upstream requires HTTP replay`) when an authenticated alternative
+exists; the fork-only regression test now asserts that no second upstream
+connection or automatic retry occurs after delivered output, and identifies
+the excluded-credential `replay_target_probe` separately. Two
+`FinalizePayloadDoc` hook relocations to `buildContinuationV1InternalPayload`
+are recorded in `fork-hooks-allow.txt`; the hook inventory reported no
+unrecorded loss.
+
+M, C, and I passed the Go 1.26.10 `verify-absorb.sh` gate with both existing
+and cold empty module caches (8 stages: maintenance tools, fork hook inventory,
+`gofmt`, `go vet`, responses-tools invariants, full test suite, race-sensitive
+packages, and server build). On this host the baseline and candidate gates
+used isolated `init.defaultBranch=master` for the `test_fork_hooks` fixture.
+Live provider, desktop client, and deployment acceptance were not performed;
+the gate relies on scripted local fixtures.
 
 ### v8.1.10 — complete-tree replay, effective on main, 2026-12-01
 
