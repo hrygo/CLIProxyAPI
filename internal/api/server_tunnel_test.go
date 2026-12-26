@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -119,6 +120,35 @@ func readServerTunnelBinary(t *testing.T, conn *websocket.Conn) wstunnel.DataFra
 	return view
 }
 
+// waitServerTunnelPeersVisible drains control frames until every UUID has been
+// observed in a server_list snapshot or an incremental server_online event. The
+// WebSocket handshake can complete before commitPeer publishes a concurrently
+// dialing server, so a client that sends data immediately can race registration
+// and have the frame rejected as target-not-found.
+func waitServerTunnelPeersVisible(t *testing.T, conn *websocket.Conn, want ...string) {
+	t.Helper()
+	pending := make(map[string]struct{}, len(want))
+	for _, uuid := range want {
+		pending[uuid] = struct{}{}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(pending) > 0 && time.Now().Before(deadline) {
+		frame := readServerTunnelJSON(t, conn)
+		switch frame.Get("type").String() {
+		case wstunnel.ControlTypeServerList:
+			count := int(frame.Get("servers.#").Int())
+			for i := 0; i < count; i++ {
+				delete(pending, frame.Get(fmt.Sprintf("servers.%d.uuid", i)).String())
+			}
+		case wstunnel.ControlTypeServerOnline:
+			delete(pending, frame.Get("server.uuid").String())
+		}
+	}
+	if len(pending) > 0 {
+		t.Fatalf("timed out waiting for tunnel peers to become visible: %v", pending)
+	}
+}
+
 func TestServerWebsocketTunnel_EndToEndAndTenantIsolation(t *testing.T) {
 	cfg := &config.Config{
 		SDKConfig: config.SDKConfig{
@@ -150,8 +180,13 @@ func TestServerWebsocketTunnel_EndToEndAndTenantIsolation(t *testing.T) {
 	_ = dialServerTunnelWithType(t, httpSrv.URL, "tenant-b", wstunnel.RoleServer, "srv-b1", "Server B1", "cpa-cloud")
 
 	cliA := dialServerTunnel(t, httpSrv.URL, "tenant-a", wstunnel.RoleClient, "cli-a1", "Client A1")
+	waitServerTunnelPeersVisible(t, cliA, "srv-a1")
+	if errWrite := cliA.WriteMessage(websocket.TextMessage, []byte(`{"type":"list_servers","request_id":"topology-a"}`)); errWrite != nil {
+		t.Fatalf("cliA list_servers error = %v", errWrite)
+	}
 	initList := readServerTunnelJSON(t, cliA)
 	if initList.Get("type").String() != wstunnel.ControlTypeServerList ||
+		initList.Get("request_id").String() != "topology-a" ||
 		initList.Get("servers.#").Int() != 1 ||
 		initList.Get("servers.0.uuid").String() != "srv-a1" ||
 		initList.Get("servers.0.type").String() != "cpa-desktop" {
@@ -368,7 +403,7 @@ func TestServerWebsocketTunnel_HotReloadRevokesRemovedKeyOnly(t *testing.T) {
 
 	srvKeep := dialServerTunnel(t, httpSrv.URL, "key-keep", wstunnel.RoleServer, "s-keep", "Keep Server")
 	cliKeep := dialServerTunnel(t, httpSrv.URL, "key-keep", wstunnel.RoleClient, "c-keep", "Keep Client")
-	_ = readServerTunnelJSON(t, cliKeep)
+	waitServerTunnelPeersVisible(t, cliKeep, "s-keep")
 
 	cliRevoke := dialServerTunnel(t, httpSrv.URL, "key-revoke", wstunnel.RoleClient, "c-revoke", "Revoke Client")
 	_ = readServerTunnelJSON(t, cliRevoke)
