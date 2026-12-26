@@ -858,8 +858,12 @@ func TestResponsesWebsocketHomeNoRetryAfterDeliveredOutput(t *testing.T) {
 			_, terminal, err := client.ReadMessage()
 			if err != nil {
 				var closeErr *websocket.CloseError
-				if !errors.As(err, &closeErr) || closeErr.Code != websocket.CloseAbnormalClosure {
-					t.Fatalf("post-output close=%v, want the quota rejection or an immediate close", err)
+				// Upstream v8.1.38 closes with 1012 when an authenticated alternative
+				// exists so the client replays through HTTP; that is a client-driven
+				// replay, not a server-side retry of the delivered turn.
+				if !errors.As(err, &closeErr) || (closeErr.Code != websocket.CloseAbnormalClosure &&
+					!(closeErr.Code == websocket.CloseServiceRestart && closeErr.Text == wsHTTPReplayRequiredCloseReason)) {
+					t.Fatalf("post-output close=%v, want the quota rejection, 1012 replay close, or an immediate close", err)
 				}
 			} else if gjson.GetBytes(terminal, "type").String() != "error" || gjson.GetBytes(terminal, "status").Int() != http.StatusTooManyRequests {
 				t.Fatalf("post-output terminal=%s, want the upstream 429", terminal)
@@ -867,8 +871,31 @@ func TestResponsesWebsocketHomeNoRetryAfterDeliveredOutput(t *testing.T) {
 			if frame := <-frames; !strings.Contains(string(frame), "DELIVERED_REQUEST") {
 				t.Errorf("first upstream request=%s", frame)
 			}
-			if firstConnections.Load() != 1 || retryConnections.Load() != 0 || dispatcher.calls.Load() != 1 {
-				t.Fatalf("delivered request retried: first=%d retry=%d selections=%d", firstConnections.Load(), retryConnections.Load(), dispatcher.calls.Load())
+			if firstConnections.Load() != 1 || retryConnections.Load() != 0 {
+				t.Fatalf("delivered request retried: first=%d retry=%d", firstConnections.Load(), retryConnections.Load())
+			}
+			switch calls := dispatcher.calls.Load(); calls {
+			case 1:
+			case 2:
+				// Upstream v8.1.38 probes for an authenticated alternative before
+				// closing with 1012; the probe excludes the failed credential and
+				// never opens an upstream connection.
+				if len(dispatcher.requests) != 2 {
+					t.Fatalf("expected initial selection and one alternative-target probe, got %d dispatches", len(dispatcher.requests))
+				}
+				_ = <-dispatcher.requests // initial selection
+				probe := <-dispatcher.requests
+				excludedFailed := false
+				for _, id := range probe.excluded {
+					if id == model+"-first" {
+						excludedFailed = true
+					}
+				}
+				if !excludedFailed || probe.pinned != "" {
+					t.Fatalf("unexpected alternative-target probe: %+v", probe)
+				}
+			default:
+				t.Fatalf("delivered request caused %d Home selections, want 1 or 2 (with a 1012 replay probe)", calls)
 			}
 			select {
 			case err := <-serverErrors:

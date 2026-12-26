@@ -94,7 +94,7 @@ func TestPrepareRequestAuthReachesSetupTokenCheckUnderConcurrency(t *testing.T) 
 				case 1:
 					claudeauth.StoreMetadataString(&auth.Metadata, "is_setup_token", "true")
 				default:
-					_ = claudeauth.ReadMetadataBool(&auth.Metadata, "is_setup_token")
+					_ = claudeauth.ReadMetadataBoolPtr(&auth.Metadata, "is_setup_token")
 				}
 			}
 		}(i)

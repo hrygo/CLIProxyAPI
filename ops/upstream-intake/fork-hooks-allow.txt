@@ -7,6 +7,8 @@
 # Format: <symbol> <path> [# reason]
 
 CodexMultiAgentV2Enabled internal/client/codex/optimize-multi-agent-v2/optimize_multi_agent_v2.go  # legacy config folds into sdk config before the optimizer runs; see sdk/api/handlers/openai/codex_client_models.go
+FinalizePayloadDoc internal/runtime/executor/antigravity_executor_execute.go  # upstream continuation payload construction moved to buildContinuationV1InternalPayload in antigravity_executor_request.go, called from execute.go:373,1131
+FinalizePayloadDoc internal/runtime/executor/antigravity_executor_stream.go  # upstream continuation payload construction moved to buildContinuationV1InternalPayload in antigravity_executor_request.go, called from stream.go:1319
 
 CopyHTTPAttemptObserver internal/runtime/executor/antigravity_executor_auth.go  # detachedAntigravityCredentialContext retains request values during refresh
 CopyHTTPAttemptObserver internal/runtime/executor/antigravity_executor_credits.go  # upstream queues both paths with the original context values
