@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/thinking"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -384,12 +385,24 @@ func (s *Service) queueAntigravityModelRefresh(ctx context.Context, auth *coreau
 		return
 	}
 	s.antigravityRefreshPending[auth.ID] = request
+	var releaseWork func()
 	if !running {
+		workCtx, release, errWork := helps.BeginHTTPAuxiliaryWork(ctx)
+		if errWork != nil {
+			delete(s.antigravityRefreshPending, auth.ID)
+			s.antigravityProbeMu.Unlock()
+			return
+		}
+		request.ctx = workCtx
+		releaseWork = release
 		s.antigravityProbeWg.Add(1)
 	}
 	s.antigravityProbeMu.Unlock()
 	if !running {
-		go s.runAntigravityAccountRefresh(auth.ID)
+		go func() {
+			defer releaseWork()
+			s.runAntigravityAccountRefresh(auth.ID)
+		}()
 	}
 }
 

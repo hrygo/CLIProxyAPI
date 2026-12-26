@@ -297,6 +297,9 @@ type AntigravityModelProbeRequest struct {
 	ProjectID    string
 	UserAgent    string
 	AccountTrack string
+	// WrapClient lets a caller instrument the probe transport, for example to
+	// attach attempt observation. Nil leaves the transport untouched.
+	WrapClient func(*http.Client) *http.Client
 }
 
 // NewRequest creates the catalog POST without sending it. The caller controls
@@ -344,6 +347,9 @@ func FetchAntigravityAvailableModels(ctx context.Context, req AntigravityModelPr
 			client.Transport = transport
 			defer transport.CloseIdleConnections()
 		}
+	}
+	if req.WrapClient != nil {
+		client = req.WrapClient(client)
 	}
 
 	resp, errDo := client.Do(httpReq)

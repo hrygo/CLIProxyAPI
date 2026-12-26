@@ -164,6 +164,11 @@ func (e *CodexExecutor) ExecuteStream(ctx context.Context, auth *cliproxyauth.Au
 	if helps.PayloadFinalizerMutated(requestCtx) {
 		inputItems = nil
 	}
+	if helps.WireContractFromContext(ctx) != nil {
+		if errValidate := helps.ValidateOutboundToolContract(ctx, doc.Bytes(), helps.WireContractByteLimit(ctx)); errValidate != nil {
+			return nil, errValidate
+		}
+	}
 	// The finalizer and its rule snapshot are only needed during preparation.
 	httpReq = httpReq.WithContext(ctx)
 	upstreamModel := strings.Clone(strings.TrimSpace(doc.Get("model").String()))

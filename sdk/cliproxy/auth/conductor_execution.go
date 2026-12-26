@@ -1605,7 +1605,7 @@ func prepareRequestAfterAuth(ctx context.Context, executor ProviderExecutor, aut
 	if opts.RequestAfterAuthInterceptor == nil {
 		return req, opts, verifyAntigravityRequestCredentialForExecutor(ctx, provider, scrubExec, auth, true)
 	}
-	toFormat := requestToFormat(provider, executor, req, opts)
+	toFormat := requestToFormatWithAuth(provider, executor, auth, req, opts)
 	resp := opts.RequestAfterAuthInterceptor(ctx, cliproxyexecutor.RequestAfterAuthInterceptRequest{
 		SourceFormat:   opts.SourceFormat,
 		ToFormat:       toFormat,
@@ -1691,6 +1691,19 @@ func prepareRequestAfterAuth(ctx context.Context, executor ProviderExecutor, aut
 		}
 	}
 	return req, opts, verifyAntigravityRequestCredentialForExecutor(ctx, provider, scrubExec, auth, true)
+}
+
+type requestToFormatAuthResolver interface {
+	RequestToFormatWithAuth(*Auth, cliproxyexecutor.Request, cliproxyexecutor.Options) sdktranslator.Format
+}
+
+func requestToFormatWithAuth(provider string, executor ProviderExecutor, auth *Auth, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) sdktranslator.Format {
+	if resolver, ok := executor.(requestToFormatAuthResolver); ok && resolver != nil {
+		if format := resolver.RequestToFormatWithAuth(auth, req, opts); format != "" {
+			return format
+		}
+	}
+	return requestToFormat(provider, executor, req, opts)
 }
 
 func requestToFormat(provider string, executor ProviderExecutor, req cliproxyexecutor.Request, opts cliproxyexecutor.Options) sdktranslator.Format {
@@ -2166,7 +2179,9 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			var resp cliproxyexecutor.Response
 			errExec := errIntercept
 			if errExec == nil {
-				resp, errExec = executor.Execute(execCtx, auth, execReq, execOpts)
+				resp, errExec = m.responsesToolsCallWithExecutor(execCtx, auth, provider, executor, execReq, execOpts, func(callCtx context.Context, callReq cliproxyexecutor.Request, callOpts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+					return executor.Execute(callCtx, auth, callReq, callOpts)
+				})
 			}
 			syncActiveAuth()
 			errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
@@ -2194,7 +2209,10 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					executionSeq = m.nextExecutionSeq()
 					startRetry := time.Now()
 					attemptStart = startRetry
-					resp, errExec = executor.Execute(execCtx, auth, execReq, execOpts)
+					resp, errExec = m.responsesToolsCallWithExecutor(execCtx, auth, provider, executor, execReq, execOpts, func(callCtx context.Context, callReq cliproxyexecutor.Request, callOpts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+						return executor.Execute(callCtx, auth, callReq, callOpts)
+					})
+
 					syncActiveAuth()
 					errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
 					if !executorReportsAntigravityBusinessAttempt(executor) && (errExec == nil || hasUpstreamExecutionAttempt(errExec)) {
@@ -2225,6 +2243,10 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 				}
 				if isCredentialScopedError(errExec) {
 					result.CredentialScope = true
+				}
+				if isResponsesToolsError(errExec) {
+					m.markResponsesToolsNeutral(execCtx, result)
+					return cliproxyexecutor.Response{}, wrapRequestStopError(errExec)
 				}
 				if statusCodeFromError(errExec) == http.StatusPaymentRequired && auth != nil {
 					recordRequestRefusedAuth(ctx, auth.ID)
@@ -2526,7 +2548,9 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			var resp cliproxyexecutor.Response
 			errExec := errIntercept
 			if errExec == nil {
-				resp, errExec = executor.CountTokens(execCtx, auth, execReq, execOpts)
+				resp, errExec = m.responsesToolsCountCall(execCtx, auth, provider, executor, execReq, execOpts, func(callCtx context.Context, callReq cliproxyexecutor.Request, callOpts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+					return executor.CountTokens(callCtx, auth, callReq, callOpts)
+				})
 			}
 			syncActiveAuth()
 			errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
@@ -2553,7 +2577,10 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					executionSeq = m.nextExecutionSeq()
 					startRetry := time.Now()
 					attemptStart = startRetry
-					resp, errExec = executor.CountTokens(execCtx, auth, execReq, execOpts)
+					resp, errExec = m.responsesToolsCountCall(execCtx, auth, provider, executor, execReq, execOpts, func(callCtx context.Context, callReq cliproxyexecutor.Request, callOpts cliproxyexecutor.Options) (cliproxyexecutor.Response, error) {
+						return executor.CountTokens(callCtx, auth, callReq, callOpts)
+					})
+
 					syncActiveAuth()
 					errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)
 					if !executorReportsAntigravityBusinessAttempt(executor) && (errExec == nil || hasUpstreamExecutionAttempt(errExec)) {
@@ -2580,6 +2607,10 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 				result.Error = resultErrorFromError(errExec)
 				if ra := retryAfterFromError(errExec); ra != nil {
 					result.RetryAfter = ra
+				}
+				if isResponsesToolsError(errExec) {
+					m.markResponsesToolsNeutral(execCtx, result)
+					return cliproxyexecutor.Response{}, wrapRequestStopError(errExec)
 				}
 				if statusCodeFromError(errExec) == http.StatusPaymentRequired && auth != nil {
 					recordRequestRefusedAuth(ctx, auth.ID)
@@ -3173,14 +3204,14 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				continue
 			}
 			syncPreferredUpstreamError(&upstreamErr, errStream)
-			if isTerminalRequestStopErrorForProvider(provider, errStream) || isTOSViolationErrorForProvider(provider, errStream) || (!IsRequestScopedContinueError(errStream) && ((!isCredentialScopedError(errStream) && isRequestInvalidError(errStream)) || cliproxyexecutor.IsUpstreamWebsocketTurnError(errStream))) {
+			if isResponsesToolsError(errStream) || isTerminalRequestStopErrorForProvider(provider, errStream) || isTOSViolationErrorForProvider(provider, errStream) || (!IsRequestScopedContinueError(errStream) && ((!isCredentialScopedError(errStream) && isRequestInvalidError(errStream)) || cliproxyexecutor.IsUpstreamWebsocketTurnError(errStream))) {
 				// Only redispatch needs a release acknowledgement. Preserve the final
 				// response even when Home cannot acknowledge the released admission.
 				if selection != nil {
 					releaseAttempt()
 					selection.End("request_stopped")
 				}
-				if isAntigravityTerminalPolicyStopError(provider, errStream) && !isRequestStopError(errStream) {
+				if (isAntigravityTerminalPolicyStopError(provider, errStream) || isResponsesToolsError(errStream)) && !isRequestStopError(errStream) {
 					return nil, wrapRequestStopError(errStream)
 				}
 				return nil, errStream
@@ -3216,9 +3247,9 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 		}
 		if selection != nil {
 			if m.retainHomeWebsocketSelection(ctx, opts, routeModel, selection) {
-				return wrapHomeStream(ctx, streamResult, nil, releaseAttempt), nil
+				return wrapHomeStream(execCtx, streamResult, nil, releaseAttempt), nil
 			}
-			return wrapHomeStream(ctx, streamResult, selection, releaseAttempt), nil
+			return wrapHomeStream(execCtx, streamResult, selection, releaseAttempt), nil
 		}
 		return streamResult, nil
 	}

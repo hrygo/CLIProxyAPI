@@ -32,6 +32,12 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 		return nil, statusErr{code: http.StatusBadRequest, msg: "streaming not supported for /responses/compact"}
 	}
 
+	if cliproxyexecutor.WebsocketInputFromContext(ctx) != nil && e.cfg != nil &&
+		(e.cfg.Codex.ResponseSteering || e.cfg.CodexResponseSteering) &&
+		cliproxyexecutor.WireContractFromContext(ctx) != nil {
+		return nil, fmt.Errorf("%w: %w", helps.ResponsesToolsDuplexSteeringError(), cliproxyexecutor.NewUpstreamWebsocketReplayRequiredError())
+	}
+
 	baseModel := thinking.ParseSuffix(req.Model).ModelName
 	isCompat, errExpand := e.expandCodexResponsesCompaction(ctx, auth, &req, &opts, baseModel)
 	if errExpand != nil {
@@ -122,6 +128,14 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 	}
 
 	wsReqBody := frameCodexWebsocketRequestBody(clientBody)
+	if checker := cliproxyexecutor.ResponsesToolsReplayCheckerFromContext(ctx); checker != nil && checker(wsReqBody, helps.PayloadRequestedModel(opts, req.Model), auth.Provider, auth.ID) {
+		unlockStreamSession()
+		return nil, cliproxyexecutor.NewUpstreamWebsocketReplayRequiredError()
+	}
+	if errGuard := helps.ValidateOutboundToolContract(ctx, wsReqBody, helps.WireContractByteLimit(ctx)); errGuard != nil {
+		unlockStreamSession()
+		return nil, errGuard
+	}
 	wsReqLog := helps.UpstreamRequestLog{
 		URL:       wsURL,
 		Method:    "WEBSOCKET",
@@ -595,7 +609,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				if eventType == "response.completed" || eventType == "response.done" || eventType == "response.incomplete" {
 					payload = completedPayload
 				}
-				downstreamPayload := helps.EnsureResponsesUsageDetails(payload)
+				downstreamPayload := sdktranslator.NormalizeCodexToolArgumentsForClient(ctx, helps.EnsureResponsesUsageDetails(payload), true)
 				currentChunks = [][]byte{downstreamPayload}
 			} else {
 				payload = normalizeCodexWebsocketCompletion(payload)
@@ -703,6 +717,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 	}
 
 	emittedPayload := len(bufferedChunks) > 0 || len(initialChunks) > 0
+	downstreamWebsocket := cliproxyexecutor.DownstreamWebsocket(ctx)
 
 	go func() {
 		terminateReason := "completed"
@@ -788,11 +803,9 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			if wsErr, ok := parseCodexWebsocketErrorWithCooling(payload, e.modelLevelCooling()); ok {
 				terminateReason = "upstream_error"
 				terminateErr = wsErr
-				// The disconnect notification makes the downstream handler close the client and
-				// cancel the request context, so it must follow delivery of the error to the
-				// conductor; otherwise the cancellation can drop the error and its cooldown.
-				// When no payload chunk has been emitted yet, the conductor may still fail over
-				// to another credential on the same downstream websocket, so do not notify disconnect.
+				// A downstream WebSocket writes terminal errors delivered by the active stream.
+				// Its disconnect watcher can close the connection before that frame is written.
+				// Retain the notification for other stream consumers and failed deliveries.
 				if sess != nil {
 					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "upstream_error", wsErr)
 					sess.clearActive(conn, readCh)
@@ -802,16 +815,14 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					terminateErr = errClearReplay
 					helps.RecordAPIWebsocketError(ctx, e.cfg, "replay_clear_error", errClearReplay)
 					reporter.PublishFailure(ctx, errClearReplay)
-					_ = send(cliproxyexecutor.StreamChunk{Err: errClearReplay})
-					if emittedPayload {
+					if sent := send(cliproxyexecutor.StreamChunk{Err: errClearReplay}); emittedPayload && (!downstreamWebsocket || !sent) {
 						sess.notifyUpstreamDisconnect(wsErr)
 					}
 					return
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", wsErr)
 				reporter.PublishFailure(ctx, wsErr)
-				_ = send(cliproxyexecutor.StreamChunk{Err: wsErr})
-				if emittedPayload {
+				if sent := send(cliproxyexecutor.StreamChunk{Err: wsErr}); emittedPayload && (!downstreamWebsocket || !sent) {
 					sess.notifyUpstreamDisconnect(wsErr)
 				}
 				return
@@ -819,8 +830,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 			if streamErr, terminalBody, ok := codexTerminalFailureErrWithCooling(payload, e.modelLevelCooling()); ok {
 				terminateReason = "upstream_error"
 				terminateErr = streamErr
-				// Publish the downstream disconnect only after an in-stream error was delivered,
-				// see the upstream error branch above.
+				// The active stream owns terminal failure delivery as for upstream error frames.
 				if sess != nil {
 					e.invalidateUpstreamConnWithoutDisconnectNotify(sess, conn, "terminal_failure", streamErr)
 					sess.clearActive(conn, readCh)
@@ -830,16 +840,14 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 					terminateErr = errClearReplay
 					helps.RecordAPIWebsocketError(ctx, e.cfg, "replay_clear_error", errClearReplay)
 					reporter.PublishFailure(ctx, errClearReplay)
-					_ = send(cliproxyexecutor.StreamChunk{Err: errClearReplay})
-					if emittedPayload {
+					if sent := send(cliproxyexecutor.StreamChunk{Err: errClearReplay}); emittedPayload && (!downstreamWebsocket || !sent) {
 						sess.notifyUpstreamDisconnect(streamErr)
 					}
 					return
 				}
 				helps.RecordAPIWebsocketError(ctx, e.cfg, "upstream_error", streamErr)
 				reporter.PublishFailure(ctx, streamErr)
-				_ = send(cliproxyexecutor.StreamChunk{Err: streamErr})
-				if emittedPayload {
+				if sent := send(cliproxyexecutor.StreamChunk{Err: streamErr}); emittedPayload && (!downstreamWebsocket || !sent) {
 					sess.notifyUpstreamDisconnect(streamErr)
 				}
 				return
@@ -889,7 +897,7 @@ func (e *CodexWebsocketsExecutor) ExecuteStream(ctx context.Context, auth *clipr
 				if eventType == "response.completed" || eventType == "response.done" || eventType == "response.incomplete" {
 					payload = completedPayload
 				}
-				downstreamPayload := helps.EnsureResponsesUsageDetails(payload)
+				downstreamPayload := sdktranslator.NormalizeCodexToolArgumentsForClient(ctx, helps.EnsureResponsesUsageDetails(payload), true)
 				if !send(cliproxyexecutor.StreamChunk{Payload: downstreamPayload, Incomplete: eventType == "response.incomplete"}) {
 					terminateReason = "context_done"
 					terminateErr = ctx.Err()
@@ -987,6 +995,18 @@ func (e *CodexWebsocketsExecutor) prepareCodexWebsocketStream(ctx context.Contex
 	originalPayload := req.Payload
 	if len(opts.OriginalRequest) > 0 {
 		originalPayload = opts.OriginalRequest
+	}
+	// Duplex follow-up frames bypass manager preparation. Repair both views
+	// before translation so replayed tool identities remain consistent.
+	if helps.IsResponsesFamilyFormat(from) {
+		originalPayload, err = helps.RepairResponsesToolItemIDs(e.cfg, originalPayload)
+		if err != nil {
+			return nil, err
+		}
+		req.Payload, err = helps.RepairResponsesToolItemIDs(e.cfg, req.Payload)
+		if err != nil {
+			return nil, err
+		}
 	}
 	translateOriginal, useDocForOriginalTools := prepareCodexOriginalPayloadMode(e.cfg, "codex-websockets", baseModel, to.String(), originalPayload, req.Payload, req, opts, auth, !useSIWC)
 	var translateOriginalPayload []byte
@@ -1103,6 +1123,11 @@ func (e *CodexWebsocketsExecutor) prepareCodexWebsocketStream(ctx context.Contex
 	}
 	helps.FinalizePayloadDoc(ctx, doc)
 	body := doc.Bytes()
+	// Payload rules can introduce a mismatch after the initial repair.
+	body, err = helps.RepairResponsesToolItemIDs(e.cfg, body)
+	if err != nil {
+		return nil, err
+	}
 	if errMarker := helps.ValidateCodexSessionInstructionMarker(body, from); errMarker != nil {
 		return nil, errMarker
 	}

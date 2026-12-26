@@ -1166,10 +1166,14 @@ func (m *Manager) executeStreamWithModelPoolAndAttemptHook(ctx context.Context, 
 		attemptCtx := startAttempt(execCtx)
 		startStream := time.Now()
 		attemptStart := startStream
+		executeStream := func(callCtx context.Context, callReq cliproxyexecutor.Request, callOpts cliproxyexecutor.Options) (*cliproxyexecutor.StreamResult, error) {
+			return executor.ExecuteStream(callCtx, auth, callReq, callOpts)
+		}
+
 		var streamResult *cliproxyexecutor.StreamResult
 		errStream := errIntercept
 		if errStream == nil {
-			streamResult, errStream = executor.ExecuteStream(attemptCtx, auth, execReq, execOpts)
+			streamResult, errStream = m.responsesToolsExecuteStream(attemptCtx, auth, provider, executor, execReq, execOpts, executeStream)
 		}
 		syncActiveAuth()
 		errStream = markUpstreamExecutionAttemptFromContext(attemptCtx, errStream)
@@ -1206,7 +1210,8 @@ func (m *Manager) executeStreamWithModelPoolAndAttemptHook(ctx context.Context, 
 					attemptCtx = startAttempt(execCtx)
 					startRetry := time.Now()
 					attemptStart = startRetry
-					streamResult, errStream = executor.ExecuteStream(attemptCtx, auth, execReq, execOpts)
+					streamResult, errStream = m.responsesToolsExecuteStream(attemptCtx, auth, provider, executor, execReq, execOpts, executeStream)
+
 					syncActiveAuth()
 					errStream = markUpstreamExecutionAttemptFromContext(attemptCtx, errStream)
 					if !executorReportsAntigravityBusinessAttempt(executor) && (errStream == nil || hasUpstreamExecutionAttempt(errStream)) {
@@ -1240,6 +1245,15 @@ func (m *Manager) executeStreamWithModelPoolAndAttemptHook(ctx context.Context, 
 			abandonAttempt(streamResult)
 			recordAntigravityAttemptedModelFromAttempt(ctx, execCtx, provider, auth.ID, resultModel, errStream)
 			rerr := resultErrorFromError(errStream)
+			if isResponsesToolsError(errStream) {
+				result := Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: false, Error: rerr, Options: execOpts, AccessToken: accessToken, CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch, ExecutionSeq: executionSeq}
+				if ephemeralResult {
+					m.reportHomeResult(execCtx, result, auth)
+				} else {
+					m.markResponsesToolsNeutral(execCtx, result)
+				}
+				return nil, wrapRequestStopError(errStream)
+			}
 			action, okAction := matchRequestScopedErrorAction(auth, errStream, m.requestScopedErrorConfig(execCtx))
 			result := Result{AuthID: auth.ID, AccountID: auth.ConfiguredAccountID(), accountIDCaptured: true, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: false, Error: rerr, Options: execOpts, AccessToken: accessToken, CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch, ExecutionSeq: executionSeq}
 			result.RetryAfter = retryAfterFromError(errStream)
@@ -1317,7 +1331,8 @@ func (m *Manager) executeStreamWithModelPoolAndAttemptHook(ctx context.Context, 
 					attemptCtx = startAttempt(execCtx)
 					startRetry := time.Now()
 					attemptStart = startRetry
-					retryStream, retryErr := executor.ExecuteStream(attemptCtx, auth, execReq, execOpts)
+					retryStream, retryErr := m.responsesToolsExecuteStream(attemptCtx, auth, provider, executor, execReq, execOpts, executeStream)
+
 					syncActiveAuth()
 					retryErr = markUpstreamExecutionAttemptFromContext(attemptCtx, retryErr)
 					retryStream, retryErr = validateStreamResult(retryStream, retryErr)
@@ -1367,6 +1382,15 @@ func (m *Manager) executeStreamWithModelPoolAndAttemptHook(ctx context.Context, 
 				} else if preRefreshStreamErr != nil {
 					syncPreferredUpstreamError(&upstreamErr, preRefreshStreamErr)
 				}
+			}
+			if isResponsesToolsError(bootstrapErr) {
+				result := Result{AuthID: auth.ID, Provider: provider, Model: resultModel, RouteModel: routeModel, Success: false, Error: resultErrorFromError(bootstrapErr), Options: execOpts, AccessToken: accessToken, CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch, ExecutionSeq: executionSeq}
+				if ephemeralResult {
+					m.reportHomeResult(execCtx, result, auth)
+				} else {
+					m.markResponsesToolsNeutral(execCtx, result)
+				}
+				return nil, wrapRequestStopError(bootstrapErr)
 			}
 			action, okAction := matchRequestScopedErrorAction(auth, bootstrapErr, m.requestScopedErrorConfig(execCtx))
 			if okAction {

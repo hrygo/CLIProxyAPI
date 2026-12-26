@@ -249,7 +249,9 @@ type resultPolicyHolder struct {
 
 // Manager orchestrates auth lifecycle, selection, execution, and persistence.
 type Manager struct {
-	lazyAntigravityCatalog    func(context.Context, string)
+	lazyAntigravityCatalog func(context.Context, string)
+	responsesTools         sync.Map
+
 	inFlightTracker           *inFlightTracker
 	store                     Store
 	cooldownStore             CooldownStateStore

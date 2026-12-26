@@ -801,7 +801,7 @@ func (s *Server) handleHomeCodexClientModels(c *gin.Context, clientVersion strin
 	if cfg != nil && cfg.Client.Codex.EnableApplyPatch {
 		applyPatchCapabilityForModel = homeApplyPatchCapabilityForModel(entries, manager)
 	}
-	optimizeMultiAgentV2 := cfg != nil && cfg.Client.Codex.OptimizeMultiAgentV2
+	optimizeMultiAgentV2 := cfg.CodexMultiAgentV2Enabled()
 	var payload map[string]any
 	homeGrammarProviders := homeGrammarToolProvidersForModel(entries)
 	if responsesclaude.ClientToolSearchEnabled() {

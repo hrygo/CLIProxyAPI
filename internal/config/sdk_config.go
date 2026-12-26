@@ -35,6 +35,10 @@ type SDKConfig struct {
 	// Client configures client-facing compatibility behavior.
 	Client ClientConfig `yaml:"client" json:"client"`
 
+	// Deprecated: use Client.Codex.OptimizeMultiAgentV2 for programmatic SDK configuration.
+	// YAML and JSON aliases are normalized at the configuration boundary.
+	CodexOptimizeMultiAgentV2 bool `yaml:"-" json:"-"`
+
 	// OAuthOnlyFields records v8 provider settings that must wait for credential
 	// selection and must not affect API-key credentials. Config YAML snapshots
 	// preserve the corresponding v8 paths instead of serializing this metadata.
@@ -129,6 +133,11 @@ func (c *SDKConfig) EffectiveCooldownStatusCode() int {
 		return http.StatusTooManyRequests
 	}
 	return c.CooldownStatusCode
+}
+
+// CodexMultiAgentV2Enabled includes the historical SDK field for source compatibility.
+func (cfg *SDKConfig) CodexMultiAgentV2Enabled() bool {
+	return cfg != nil && (cfg.Client.Codex.OptimizeMultiAgentV2 || cfg.CodexOptimizeMultiAgentV2)
 }
 
 // TLSHandshakeTimeout returns the configured upstream TLS handshake bound
@@ -477,7 +486,36 @@ type StreamingConfig struct {
 	// <= 0 disables bootstrap retries. Default is 0.
 	BootstrapRetries int `yaml:"bootstrap-retries,omitempty" json:"bootstrap-retries,omitempty"`
 
+	BootstrapTimeout string `yaml:"bootstrap-timeout,omitempty" json:"bootstrap-timeout,omitempty"`
+
 	// SendKeepAliveBeforeFT controls whether SSE heartbeats are sent before the first token arrives
 	// when KeepAliveSeconds > 0. Default is false.
 	SendKeepAliveBeforeFT bool `yaml:"send-keepalive-before-ft,omitempty" json:"send-keepalive-before-ft,omitempty"`
+}
+
+// DefaultStreamingBootstrapTimeout is the default bound on the wait for the first upstream
+// frame. Zero leaves the wait unbounded, so an operator must opt into cutting a silent attempt.
+const DefaultStreamingBootstrapTimeout = 0
+
+// BootstrapTimeoutDuration returns the bound on the wait for the first upstream frame.
+// Defaults to 0 (unbounded) for empty, "0", "none", "unlimited", "disabled", "off",
+// "never", or unparsable values; accepts durations ("90s", "1m30s") and whole seconds ("90").
+func (c *StreamingConfig) BootstrapTimeoutDuration() time.Duration {
+	if c == nil {
+		return DefaultStreamingBootstrapTimeout
+	}
+	raw := strings.TrimSpace(c.BootstrapTimeout)
+	if raw == "" || raw == "0" || strings.EqualFold(raw, "none") || strings.EqualFold(raw, "unlimited") || strings.EqualFold(raw, "disabled") || strings.EqualFold(raw, "off") || strings.EqualFold(raw, "never") {
+		return 0
+	}
+	if d, err := time.ParseDuration(raw); err == nil && d >= 0 {
+		return d
+	}
+	if secs, err := strconv.Atoi(raw); err == nil && secs >= 0 && int64(secs) <= maxBootstrapTimeoutSeconds {
+		d := time.Duration(secs) * time.Second
+		if d >= 0 {
+			return d
+		}
+	}
+	return DefaultStreamingBootstrapTimeout
 }

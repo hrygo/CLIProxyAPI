@@ -48,6 +48,7 @@ func effectiveSDKConfig(cfg *config.Config) *config.SDKConfig {
 	}
 	sdkCfg := cfg.SDKConfig
 	sdkCfg.Client.Codex.ExtraUserAgents = slices.Clone(cfg.Client.Codex.ExtraUserAgents)
+	sdkCfg.Client.Codex.OptimizeMultiAgentV2 = cfg.CodexMultiAgentV2Enabled()
 	sdkCfg.CodexOrphanDelegationCompatibility = cfg.Codex.OrphanDelegationCompatibility
 	sdkCfg.CodexResponseSteering = cfg.Codex.ResponseSteering
 	if cfg.CommercialMode {

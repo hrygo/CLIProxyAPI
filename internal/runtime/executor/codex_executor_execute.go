@@ -291,6 +291,11 @@ func (e *CodexExecutor) executeTurn(ctx context.Context, auth *cliproxyauth.Auth
 	if helps.PayloadFinalizerMutated(ctx) {
 		inputItems = nil
 	}
+	if helps.WireContractFromContext(ctx) != nil {
+		if errValidate := helps.ValidateOutboundToolContract(ctx, doc.Bytes(), helps.WireContractByteLimit(ctx)); errValidate != nil {
+			return resp, errValidate
+		}
+	}
 	upstreamModel := strings.Clone(strings.TrimSpace(doc.Get("model").String()))
 	if upstreamModel != "" && upstreamModel != baseModel {
 		reporter.SetUpstreamModel(upstreamModel)
@@ -664,6 +669,11 @@ func (e *CodexExecutor) executeCompact(ctx context.Context, auth *cliproxyauth.A
 	}
 	if helps.PayloadFinalizerMutated(ctx) {
 		inputItems = nil
+	}
+	if helps.WireContractFromContext(ctx) != nil {
+		if errValidate := helps.ValidateOutboundToolContract(ctx, doc.Bytes(), helps.WireContractByteLimit(ctx)); errValidate != nil {
+			return resp, errValidate
+		}
 	}
 	reporter.SetTranslatedCodexRequestMetadataDoc(doc, inputItems, to.String())
 	serviceTier := codexRoutingServiceTierDoc(doc)

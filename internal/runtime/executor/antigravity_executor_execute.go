@@ -400,6 +400,9 @@ unaryLegLoop:
 					return resp, err
 				}
 			}
+			if errGuard := helps.ValidateOutboundToolContractRequest(ctx, attemptReq, helps.WireContractByteLimit(ctx)); errGuard != nil {
+				return resp, errGuard
+			}
 			cliproxyauth.RecordAntigravityBusinessExecutionAttempt(ctx, antigravityAuthID(auth))
 			var errDo error
 			httpResp, errDo = tracedClient.Do(attemptReq)
@@ -1164,6 +1167,9 @@ claudeLegLoop:
 					err = errClone
 					return resp, err
 				}
+			}
+			if errGuard := helps.ValidateOutboundToolContractRequest(ctx, attemptReq, helps.WireContractByteLimit(ctx)); errGuard != nil {
+				return resp, errGuard
 			}
 			cliproxyauth.RecordAntigravityBusinessExecutionAttempt(ctx, antigravityAuthID(auth))
 			var errDo error

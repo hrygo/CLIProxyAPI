@@ -2551,6 +2551,12 @@ func (s *Service) probeAntigravityModelCapabilityHints(ctx context.Context, auth
 		return antigravityModelCapabilityProbeResult{hints: antigravityModelCapabilityHints{strictAICodeDenial: true}, status: antigravityProbeStatusForbidden}
 	}
 	project := coreauth.AntigravityProjectID(auth)
+	workCtx, releaseWork, errWork := helps.BeginHTTPAuxiliaryWork(ctx)
+	if errWork != nil {
+		return antigravityModelCapabilityProbeResult{status: antigravityProbeStatusTransientError}
+	}
+	defer releaseWork()
+	ctx = workCtx
 	aicodeTargetBaseURL, _ := resolveAntigravityAICodeProbeBaseURL(auth)
 	v1internalURLs := filterNonAICodeProbeBaseURLs(baseURLs, aicodeTargetBaseURL)
 	var (
@@ -2565,6 +2571,9 @@ func (s *Service) probeAntigravityModelCapabilityHints(ctx context.Context, auth
 			HTTPClient: s.antigravitySharedProbeClient(ctx, cfg, auth),
 			BaseURLs:   v1internalURLs, ProxyURL: proxyURL, AccessToken: accessToken, ProjectID: project, UserAgent: userAgent,
 			AccountTrack: antigravity.AccountTrackForMetadata(auth.Metadata),
+			WrapClient: func(client *http.Client) *http.Client {
+				return helps.WithAntigravityHTTPClientTrace(client, auth, "model_discovery")
+			},
 		})
 	}
 	explicit := aicodeMode == internalconfig.AntigravityAICodeEndpointModeV1Alpha
