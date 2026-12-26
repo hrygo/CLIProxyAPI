@@ -158,7 +158,7 @@ func (e *responsesWebsocketInterruptAuthError) Error() string {
 	return e.message.Error.Error()
 }
 
-func readResponsesWebsocketInput(ctx context.Context, cancel context.CancelCauseFunc, conn *websocket.Conn, interrupt func([]byte) error, local *responsesLocalInterrupt, writer *responsesWebsocketWriter, timeline websocketTimelineAppender, epoch *atomic.Uint64) (<-chan cliproxyexecutor.WebsocketInput, <-chan struct{}) {
+func readResponsesWebsocketInput(ctx context.Context, cancel context.CancelCauseFunc, conn *websocket.Conn, interrupt func([]byte) error, local *responsesLocalInterrupt, writer *responsesWebsocketWriter, timeline websocketTimelineAppender, epoch *atomic.Uint64, clientDisconnected *atomic.Bool) (<-chan cliproxyexecutor.WebsocketInput, <-chan struct{}) {
 	input := make(chan cliproxyexecutor.WebsocketInput, 16)
 	done := make(chan struct{})
 	go func() {
@@ -167,6 +167,9 @@ func readResponsesWebsocketInput(ctx context.Context, cancel context.CancelCause
 		for {
 			kind, payload, errRead := conn.ReadMessage()
 			if errRead != nil {
+				if clientDisconnected != nil && ctx.Err() == nil && (writer == nil || !writer.closing.Load()) {
+					clientDisconnected.Store(true)
+				}
 				cancel(errRead)
 				return
 			}

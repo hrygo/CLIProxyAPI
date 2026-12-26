@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -230,10 +229,13 @@ func normalizeAuthKindForPolicy(kind string) string {
 // responsesToolsPayload selects the client contract bytes for adaptation:
 // the normalized original request when present, else the executor payload.
 func responsesToolsPayload(execReq cliproxyexecutor.Request, execOpts cliproxyexecutor.Options) []byte {
+	// Preparation treats this view as read-only and returns new slices when it
+	// repairs or rewrites the body; cloning here would copy large multimodal
+	// payloads on routes that do not engage the bridge.
 	if len(execOpts.OriginalRequest) > 0 {
-		return bytes.Clone(execOpts.OriginalRequest)
+		return execOpts.OriginalRequest
 	}
-	return bytes.Clone(execReq.Payload)
+	return execReq.Payload
 }
 
 // collectResponsesToolsAliases fills the guard alias lists from the attempt
