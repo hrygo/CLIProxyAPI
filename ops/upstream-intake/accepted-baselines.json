@@ -2,15 +2,15 @@
   "schema_version": 1,
   "accepted": {
     "kind": "replay",
-    "upstream": "v8.1.10",
-    "upstream_sha": "5a7bc06238d87b834ea1ff7b9e54e725daafd409",
-    "previous_baseline": "v8.0.77",
-    "main_before": "4bfeb76424b8e6912a1fa454bf4c64322aec4dea",
-    "candidate_commit": "d6b399b0d2b118059f1319fec6a936db4df31d59",
-    "integration_commit": "9ed0d2addff4fab010703fc1501e89787f065029",
-    "candidate_tree": "f561017f0d8c124a31230f9fe13cbeed4f0294ce",
-    "intake_commit": "dae6826e1f16a23a9e935a9e363bf10e2816c2df",
-    "ledger_commit": "c7026a2cccc532e418cc1e3e597af1aa332e9e87",
-    "assessment_heading": "v8.1.10 \u2014 complete-tree replay, effective on main, 2026-12-01"
+    "upstream": "v8.1.38",
+    "upstream_sha": "41c5a700726273757b3b754fea054f6ebc31e68d",
+    "previous_baseline": "v8.1.10",
+    "main_before": "42d8d2b8f45241ee7227420485036e95a9acc65c",
+    "candidate_commit": "be4e01e9cc1d18f2802f82cc880de3afbb79c8d7",
+    "integration_commit": "d2315c03b695a8d9927f6c3dfcb81a4585aa7809",
+    "candidate_tree": "4b1f57606cde552c6d85bd04632afc9e0694b217",
+    "intake_commit": "823c778b19e4f62863f1b348cf7be5fb63db4b85",
+    "ledger_commit": "6c9d7d96b1420d799ee2b8ef3374b25b5db72eb8",
+    "assessment_heading": "v8.1.38 \u2014 replay"
   }
 }
